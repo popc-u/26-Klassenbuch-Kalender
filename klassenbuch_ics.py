@@ -435,7 +435,8 @@ def parse_birthdays(text: str) -> list[tuple[str, int, int]]:
 
 
 def birthday_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]],
-                    prefix: str, start_year: int) -> list[Event]:
+                    template: str, start_year: int) -> list[Event]:
+    """Titel aus Vorlage, z. B. "2eW {name} Birthday" -> "2eW Younes Birthday"."""
     events = []
     for name, month, day in birthdays:
         year = start_year
@@ -446,7 +447,9 @@ def birthday_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]],
             except ValueError:
                 year += 1
         events.append(Event(
-            title=f"{prefix} {name}".strip(), start=start, end=start + dt.timedelta(days=1),
+            title=(template.replace("{name}", name) if "{name}" in template
+                   else f"{template} {name}").strip(),
+            start=start, end=start + dt.timedelta(days=1),
             description=f"Geburtstag ({kb.name}) – jedes Jahr am {day}.{month}.",
             kind="geburtstag", uid_seed=f"geburtstag|{name}|{month:02d}-{day:02d}",
             rrule="FREQ=YEARLY",
@@ -455,7 +458,7 @@ def birthday_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]],
 
 
 def build_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]] | None = None,
-                 birthday_prefix: str = "") -> list[Event]:
+                 birthday_template: str = "") -> list[Event]:
     fills: FillReader = kb._fills  # type: ignore[attr-defined]
     events: list[Event] = []
     days = kb.days
@@ -592,7 +595,7 @@ def build_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]] | None =
     # --- Geburtstage (jedes Jahr am selben Tag) ------------------------------
     if birthdays:
         first_year = min(days).year if days else dt.date.today().year
-        events += birthday_events(kb, birthdays, birthday_prefix or kb.name, first_year)
+        events += birthday_events(kb, birthdays, birthday_template or "{name} Birthday", first_year)
 
     events.sort(key=lambda e: (e.start if isinstance(e.start, dt.datetime)
                                else dt.datetime.combine(e.start, dt.time.min), e.kind != "ferien"))
@@ -699,8 +702,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sheet", help="Tabellenblatt (Standard: das erste mit Monatsüberschriften)")
     ap.add_argument("--name", help="Kalendername (Standard: aus Titelzeile, z. B. 'Klassenbuch 2eW')")
     ap.add_argument("--geburtstage", help="Textdatei mit Geburtstagen, eine Zeile pro Person: 'Name: 1. Januar'")
-    ap.add_argument("--geburtstag-titel", default="2eW Birthday",
-                    help="Text vor jedem Namen (Standard: '2eW Birthday')")
+    ap.add_argument("--geburtstag-titel", default="2eW {name} Birthday",
+                    help="Titel der Geburtstage, {name} = Name (Standard: '2eW {name} Birthday')")
     ap.add_argument("--list", action="store_true", help="alle Termine anzeigen (nicht in öffentlichen Logs verwenden)")
     args = ap.parse_args(argv)
 

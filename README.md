@@ -11,7 +11,7 @@ Im Kalender erscheinen:
 - Einträge mit Uhrzeit ("17 Uhr", "12:30") zur angegebenen Zeit
 - Ferien (im Klassenbuch grün) und Sonderwochen als mehrtägige Termine
 - Randnotizen mit Datumsbereich, z. B. "Besuch aus Flöha 13.3.-19.3."
-- Geburtstage der Klasse als jährlich wiederkehrende Termine ("2eW Birthday Name")
+- Geburtstage der Klasse als jährlich wiederkehrende Termine ("2eW Name Birthday")
 
 ## Geburtstage
 
