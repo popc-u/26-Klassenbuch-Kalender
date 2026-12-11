@@ -414,7 +414,7 @@ BIRTHDAY_RE = re.compile(
 
 
 def parse_birthdays(text: str) -> list[tuple[str, int, int]]:
-    """Zeilen wie "Younes: 1. Januar" oder "Younes: 01.01." -> (Name, Monat, Tag)."""
+    """Zeilen wie "Max Muster: 3. März" oder "Max Muster: 03.03." -> (Name, Monat, Tag)."""
     out = []
     for line in text.splitlines():
         m = BIRTHDAY_RE.match(line)

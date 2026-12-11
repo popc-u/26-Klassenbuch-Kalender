@@ -20,7 +20,7 @@ ist. Der Schlüssel wird aus dem geheimen SharePoint-Link abgeleitet. Ändern:
 
 ```bash
 pip install -r requirements.txt
-# liste.txt: eine Zeile pro Person, z. B. "Younes: 1. Januar"
+# liste.txt: eine Zeile pro Person, z. B. "Max Muster: 3. März"
 SHAREPOINT_URL='<Klassenbuch-Link>' python geheim.py verschluesseln liste.txt
 ```
 

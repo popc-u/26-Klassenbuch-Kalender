@@ -5,7 +5,7 @@ Das Repository ist öffentlich. Darum liegt die Geburtstagsliste nur verschlüss
 (Fernet = AES-128 + HMAC) in `geburtstage.enc`. Der Schlüssel wird aus dem geheimen
 Feed-Token abgeleitet – ohne SharePoint-Link bzw. FEED_TOKEN ist die Datei nicht lesbar.
 
-Liste ändern (eine Zeile pro Person, z. B. "Younes: 1. Januar"):
+Liste ändern (eine Zeile pro Person, z. B. "Max Muster: 3. März"):
 
   SHAREPOINT_URL='<Klassenbuch-Link>' python geheim.py verschluesseln liste.txt
   SHAREPOINT_URL='<Klassenbuch-Link>' python geheim.py anzeigen
