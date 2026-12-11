@@ -2,3 +2,5 @@ klassenbuch.xlsx
 *.xlsx
 site/
 __pycache__/
+geburtstage.txt
+liste.txt

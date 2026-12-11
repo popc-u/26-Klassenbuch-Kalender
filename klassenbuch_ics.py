@@ -105,8 +105,9 @@ class Event:
     start: dt.date | dt.datetime
     end: dt.date | dt.datetime          # exklusiv (ganztägig: Folgetag)
     description: str = ""
-    kind: str = "eintrag"               # eintrag | termin | ferien | sonderwoche | notiz
+    kind: str = "eintrag"               # eintrag | termin | ferien | sonderwoche | notiz | geburtstag
     uid_seed: str = ""
+    rrule: str | None = None            # z. B. "FREQ=YEARLY" für Geburtstage
 
     @property
     def all_day(self) -> bool:
@@ -407,7 +408,54 @@ def ferien_name(start: dt.date) -> str:
     return "Frühlingsferien"
 
 
-def build_events(kb: Klassenbuch) -> list[Event]:
+BIRTHDAY_RE = re.compile(
+    r"^\s*(?P<name>[^:;]+?)\s*[:;]\s*(?P<day>\d{1,2})\.\s*(?P<month>[A-Za-zÄÖÜäöü]+|\d{1,2})\.?"
+)
+
+
+def parse_birthdays(text: str) -> list[tuple[str, int, int]]:
+    """Zeilen wie "Younes: 1. Januar" oder "Younes: 01.01." -> (Name, Monat, Tag)."""
+    out = []
+    for line in text.splitlines():
+        m = BIRTHDAY_RE.match(line)
+        if not m:
+            continue
+        name = " ".join(re.sub(r"[^\w\s'’.\-]", "", m.group("name")).split())
+        mon = m.group("month")
+        month = int(mon) if mon.isdigit() else MONTHS.get(mon.lower().rstrip("."))
+        day = int(m.group("day"))
+        if not name or not month:
+            continue
+        try:
+            dt.date(2028, month, day)            # Schaltjahr: auch 29.2. zulassen
+        except ValueError:
+            continue
+        out.append((name, month, day))
+    return out
+
+
+def birthday_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]],
+                    prefix: str, start_year: int) -> list[Event]:
+    events = []
+    for name, month, day in birthdays:
+        year = start_year
+        while True:                              # 29.2. erst im nächsten Schaltjahr
+            try:
+                start = dt.date(year, month, day)
+                break
+            except ValueError:
+                year += 1
+        events.append(Event(
+            title=f"{prefix} {name}".strip(), start=start, end=start + dt.timedelta(days=1),
+            description=f"Geburtstag ({kb.name}) – jedes Jahr am {day}.{month}.",
+            kind="geburtstag", uid_seed=f"geburtstag|{name}|{month:02d}-{day:02d}",
+            rrule="FREQ=YEARLY",
+        ))
+    return events
+
+
+def build_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]] | None = None,
+                 birthday_prefix: str = "") -> list[Event]:
     fills: FillReader = kb._fills  # type: ignore[attr-defined]
     events: list[Event] = []
     days = kb.days
@@ -541,6 +589,11 @@ def build_events(kb: Klassenbuch) -> list[Event]:
                 uid_seed=f"notiz|{d1}|{d2}|{title}",
             ))
 
+    # --- Geburtstage (jedes Jahr am selben Tag) ------------------------------
+    if birthdays:
+        first_year = min(days).year if days else dt.date.today().year
+        events += birthday_events(kb, birthdays, birthday_prefix or kb.name, first_year)
+
     events.sort(key=lambda e: (e.start if isinstance(e.start, dt.datetime)
                                else dt.datetime.combine(e.start, dt.time.min), e.kind != "ferien"))
     return events
@@ -615,11 +668,13 @@ def to_ics(kb: Klassenbuch, events: list[Event], flavor: str, stamp: dt.datetime
         else:
             lines += [f"DTSTART;TZID=Europe/Zurich:{e.start:%Y%m%dT%H%M%S}",
                       f"DTEND;TZID=Europe/Zurich:{e.end:%Y%m%dT%H%M%S}"]
+        if e.rrule:
+            lines.append(f"RRULE:{e.rrule}")
         lines.append(f"SUMMARY:{esc(e.title)}")
         if e.description:
             lines.append(f"DESCRIPTION:{esc(e.description)}")
         cat = {"ferien": "Ferien", "sonderwoche": "Sonderwoche", "notiz": "Termin",
-               "termin": "Termin", "eintrag": "Klassenbuch"}[e.kind]
+               "termin": "Termin", "eintrag": "Klassenbuch", "geburtstag": "Geburtstag"}[e.kind]
         lines += [f"CATEGORIES:{cat}", "TRANSP:TRANSPARENT", "SEQUENCE:0", "STATUS:CONFIRMED"]
         if flavor == "microsoft":
             lines += [
@@ -643,13 +698,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prefix", default="klassenbuch", help="Dateiname-Anfang (Standard: klassenbuch)")
     ap.add_argument("--sheet", help="Tabellenblatt (Standard: das erste mit Monatsüberschriften)")
     ap.add_argument("--name", help="Kalendername (Standard: aus Titelzeile, z. B. 'Klassenbuch 2eW')")
+    ap.add_argument("--geburtstage", help="Textdatei mit Geburtstagen, eine Zeile pro Person: 'Name: 1. Januar'")
+    ap.add_argument("--geburtstag-titel", default="2eW Birthday",
+                    help="Text vor jedem Namen (Standard: '2eW Birthday')")
     ap.add_argument("--list", action="store_true", help="alle Termine anzeigen (nicht in öffentlichen Logs verwenden)")
     args = ap.parse_args(argv)
 
     kb = read_klassenbuch(args.xlsx, args.sheet)
     if args.name:
         kb.name = args.name
-    events = build_events(kb)
+    birthdays = None
+    if args.geburtstage:
+        birthdays = parse_birthdays(Path(args.geburtstage).read_text(encoding="utf-8"))
+    events = build_events(kb, birthdays, args.geburtstag_titel)
     if not events:
         print("Keine Termine gefunden – Datei wird nicht überschrieben.", file=sys.stderr)
         return 2
@@ -676,6 +737,8 @@ def main(argv: list[str] | None = None) -> int:
                     f" – {WEEKDAYS_DE[last.weekday()]} {last:%d.%m.%Y}" if last != e.start else "")
             else:
                 when = f"{wd} {e.start:%d.%m.%Y %H:%M}–{e.end:%H:%M}"
+            if e.rrule:
+                when += " (jährlich)"
             print(f"  [{e.kind:11}] {when:34} {e.title}")
     return 0
 

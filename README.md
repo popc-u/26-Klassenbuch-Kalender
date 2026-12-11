@@ -11,6 +11,20 @@ Im Kalender erscheinen:
 - Einträge mit Uhrzeit ("17 Uhr", "12:30") zur angegebenen Zeit
 - Ferien (im Klassenbuch grün) und Sonderwochen als mehrtägige Termine
 - Randnotizen mit Datumsbereich, z. B. "Besuch aus Flöha 13.3.-19.3."
+- Geburtstage der Klasse als jährlich wiederkehrende Termine ("2eW Birthday Name")
+
+## Geburtstage
+
+Die Liste liegt nur verschlüsselt in `geburtstage.enc`, weil dieses Repository öffentlich
+ist. Der Schlüssel wird aus dem geheimen SharePoint-Link abgeleitet. Ändern:
+
+```bash
+pip install -r requirements.txt
+# liste.txt: eine Zeile pro Person, z. B. "Younes: 1. Januar"
+SHAREPOINT_URL='<Klassenbuch-Link>' python geheim.py verschluesseln liste.txt
+```
+
+Danach `geburtstage.enc` committen. `liste.txt` nie hochladen.
 
 ## Einrichtung (einmalig)
 

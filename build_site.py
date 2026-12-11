@@ -20,24 +20,14 @@ import hashlib
 import os
 import shutil
 import sys
-import urllib.parse
+import tempfile
 import urllib.request
 from pathlib import Path
 
 import klassenbuch_ics
+from geheim import ENC_FILE, decrypt_file, feed_token
 
 FILES = ("klassenbuch-apple.ics", "klassenbuch-microsoft.ics")
-
-
-def feed_token() -> str:
-    token = os.environ.get("FEED_TOKEN", "").strip()
-    if token:
-        return token
-    link = os.environ.get("SHAREPOINT_URL", "").strip()
-    if not link:
-        raise SystemExit("SHAREPOINT_URL fehlt.")
-    share_id = [x for x in urllib.parse.urlsplit(link).path.split("/") if x][-1]
-    return hashlib.sha256(f"klassenbuch-kalender:{share_id}".encode()).hexdigest()[:24]
 
 
 def comparable(ics: bytes) -> bytes:
@@ -54,7 +44,24 @@ def main() -> int:
     if site.exists():
         shutil.rmtree(site)
     feed_dir = site / token
-    rc = klassenbuch_ics.main([xlsx, "--out-dir", str(feed_dir)])
+
+    # Geburtstage: liegen verschlüsselt im öffentlichen Repository
+    extra, tmpdir = [], None
+    if ENC_FILE.exists():
+        try:
+            text = decrypt_file(ENC_FILE, token)
+            tmpdir = tempfile.mkdtemp(dir=os.environ.get("RUNNER_TEMP") or None)
+            plain = Path(tmpdir) / "geburtstage.txt"
+            plain.write_text(text, encoding="utf-8")
+            extra = ["--geburtstage", str(plain)]
+        except Exception:
+            print("::warning::Geburtstage konnten nicht entschlüsselt werden (anderer Link/Token?) "
+                  "– Kalender wird ohne Geburtstage erstellt.", flush=True)
+    try:
+        rc = klassenbuch_ics.main([xlsx, "--out-dir", str(feed_dir), *extra])
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
     if rc != 0:
         return rc
     static = Path(__file__).with_name("site_static")

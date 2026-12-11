@@ -2,7 +2,7 @@ name: Klassenbuch-Kalender
 
 on:
   schedule:
-    - cron: "7 * * * *"        # jede Stunde (Minute 7, Zeit in UTC)
+    - cron: "7,37 * * * *"     # zweimal pro Stunde; GitHub lässt geplante Läufe oft ausfallen
   workflow_dispatch:            # "Run workflow" = sofort aktualisieren
   push:
     branches: [main]
@@ -100,12 +100,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # GitHub pausiert Zeitpläne in öffentlichen Repositories nach 60 Tagen ohne
-          # Aktivität. Ein "enable"-Aufruf setzt diesen Zähler zurück (einmal pro Tag).
-          if [ "$(date -u +%H)" = "03" ]; then
-            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/kalender.yml/enable" \
-              && echo "Zeitplan bestätigt." \
-              || echo "::warning::Zeitplan konnte nicht bestätigt werden."
-          fi
+          # Aktivität. Ein "enable"-Aufruf setzt diesen Zähler zurück.
+          gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/kalender.yml/enable" \
+            && echo "Zeitplan bestätigt." \
+            || echo "::warning::Zeitplan konnte nicht bestätigt werden."
 
   deploy:
     needs: build
@@ -119,3 +117,14 @@ jobs:
       - name: Auf GitHub Pages veröffentlichen
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Hochgeladene Kopie löschen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Artefakte öffentlicher Repositories kann jeder angemeldete GitHub-Nutzer
+          # herunterladen. Nach dem Veröffentlichen wird die Kopie darum gelöscht.
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" && echo "Kopie gelöscht." \
+              || echo "::warning::Kopie konnte nicht gelöscht werden (verfällt nach 1 Tag)."
+          done
