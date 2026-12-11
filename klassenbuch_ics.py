@@ -436,7 +436,7 @@ def parse_birthdays(text: str) -> list[tuple[str, int, int]]:
 
 def birthday_events(kb: Klassenbuch, birthdays: list[tuple[str, int, int]],
                     template: str, start_year: int) -> list[Event]:
-    """Titel aus Vorlage, z. B. "2eW {name} Birthday" -> "2eW Younes Birthday"."""
+    """Titel aus Vorlage, z. B. "2eW {name} Birthday" -> "2eW Max Muster Birthday"."""
     events = []
     for name, month, day in birthdays:
         year = start_year
